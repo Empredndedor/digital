@@ -1,0 +1,482 @@
+import { supabase } from '../shared/supabase.js';
+import { QueryCache } from '../shared/query-cache.js';
+
+const TABLES = {
+  PROFILES: 'profiles',
+  CLASSROOMS: 'classrooms',
+  STUDENTS: 'students',
+  ATTENDANCE: 'attendance',
+  TASKS: 'tasks',
+  TASK_EVIDENCES: 'task_evidences',
+  GRADES: 'grades',
+  PERIODS: 'periods',
+  REPORT_CARDS: 'report_cards'
+};
+
+// Local timeout helper — accepts a promise OR a function returning a promise
+const withTimeout = (promiseOrFn, ms = 10000) => {
+  const p = typeof promiseOrFn === 'function' ? promiseOrFn() : promiseOrFn;
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms));
+  return Promise.race([p, timeout]);
+};
+
+const logError = (context, err) => {
+  console.error(`[DirectorApi:${context}]`, err);
+  return { data: null, error: err.message || err };
+};
+
+export const DirectorApi = {
+  // --- PERIODS ---
+  async getPeriods() {
+    try {
+      const res = await withTimeout(supabase.from(TABLES.PERIODS).select('*').order('start_date', { ascending: false }));
+      return res;
+    } catch (e) { return logError('getPeriods', e); }
+  },
+
+  async closePeriod(periodId) {
+    try {
+      const { data: period, error: pError } = await supabase.from(TABLES.PERIODS).update({ status: 'closed' }).eq('id', periodId).select().single();
+      if (pError) throw pError;
+      return { data: period, error: null };
+    } catch (e) { return logError('closePeriod', e); }
+  },
+
+  // --- GRADING LOGIC ---
+  calculateGradeFromStars(stars) {
+    return stars || 0; // Escala 1-5
+  },
+
+  calculateGradeFromLetter(letter) {
+    const map = { 'A': 5, 'B': 4, 'C': 3, 'D': 2, 'E': 1 };
+    return map[letter] || 0;
+  },
+
+  getDescriptor(score) {
+    if (score >= 4.5) return '🌟 Excelente';
+    if (score >= 3.5) return '👍 Bueno';
+    if (score >= 2.5) return '⚠️ En proceso';
+    return '❗ Requiere apoyo';
+  },
+
+  // --- TASKS & GRADES ---
+  async getTaskGrades(filters = {}) {
+    let query = supabase
+      .from(TABLES.TASK_EVIDENCES)
+      .select('*, student:student_id(name, avatar_url, classroom_id, classrooms:classroom_id(name)), task:task_id(title, classroom:classroom_id(name, teacher:teacher_id(name)))')
+      .order('created_at', { ascending: false });
+
+    if (filters.classroom_id) query = query.eq('task.classroom_id', filters.classroom_id);
+    
+    try {
+      const res = await withTimeout(query);
+      return res;
+    } catch (e) { return logError('getTaskGrades', e); }
+  },
+
+  async getFormalGrades(periodId) {
+    try {
+      const res = await withTimeout(supabase.from(TABLES.GRADES).select('*, student:student_id(name, classroom_id)').eq('period_id', periodId));
+      return res;
+    } catch (e) { return logError('getFormalGrades', e); }
+  },
+
+  // --- REPORT CARDS ---
+  async generateReportCard(payload) {
+    try {
+      const res = await withTimeout(supabase.from(TABLES.REPORT_CARDS).upsert(payload).select().single());
+      return res;
+    } catch (e) { return logError('generateReportCard', e); }
+  },
+
+  async getReportCards(filters = {}) {
+    let query = supabase.from(TABLES.REPORT_CARDS).select('*, student:student_id(name), period:period_id(name)');
+    if (filters.student_id) query = query.eq('student_id', filters.student_id);
+    if (filters.period_id) query = query.eq('period_id', filters.period_id);
+    
+    try {
+      const res = await withTimeout(query);
+      return res;
+    } catch (e) { return logError('getReportCards', e); }
+  },
+
+  // --- DASHBOARD & KPIs ---
+  async getDashboardKPIs(monthText = '') {
+    try {
+      // Intentar usar el RPC si existe
+      const { data: rpcData, error: rpcError } = await supabase.rpc('get_dashboard_kpis', { p_month: monthText || '%' });
+      
+      if (!rpcError && rpcData) {
+        // Asegurar que los nombres de campos coincidan con lo que espera el DashboardService
+        return { 
+          data: {
+            ...rpcData,
+            pending_payments: rpcData.pending_amount || rpcData.pending_payments || 0
+          }, 
+          error: null 
+        };
+      }
+
+      // Fallback manual si el RPC falla o no está disponible
+      const today = new Date().toISOString().split('T')[0];
+      const results = await Promise.allSettled([
+        supabase.from('students').select('id', { count: 'exact', head: true }),
+        supabase.from('profiles').select('id', { count: 'exact', head: true }).in('role', ['maestra', 'asistente']),
+        supabase.from('classrooms').select('id', { count: 'exact', head: true }),
+        supabase.from('attendance').select('id', { count: 'exact', head: true }).eq('date', today).in('status', ['present', 'late']),
+        supabase.from('payments').select('amount').eq('status', 'pending'),
+        supabase.from('inquiries').select('id', { count: 'exact', head: true }).not('status', 'in', '("resolved","closed")')
+      ]);
+
+      const get = (r) => r.status === 'fulfilled' ? r.value : { count: 0, data: [] };
+      const [totalRes, teachersRes, classroomsRes, attendanceRes, pendingPayRes, inquiriesRes] = results.map(get);
+
+      const pendingAmount = (pendingPayRes.data || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const totalStudents = totalRes.count || 0;
+
+      return {
+        data: {
+          active:           totalStudents,
+          total:            totalStudents,
+          teachers:         teachersRes.count    || 0,
+          classrooms:       classroomsRes.count  || 0,
+          attendance_today: attendanceRes.count  || 0,
+          pending_payments: pendingAmount,
+          inquiries:        inquiriesRes.count   || 0
+        },
+        error: null
+      };
+    } catch (e) { return logError('getDashboardKPIs', e); }
+  },
+
+  // --- ATTENDANCE ---
+  async getAttendanceByDate(date) {
+    try {
+      return await supabase
+        .from(TABLES.ATTENDANCE)
+        .select('*, student:student_id(name), classroom:classroom_id(name)')
+        .eq('date', date);
+    } catch (e) { return logError('getAttendanceByDate', e); }
+  },
+
+  async getAttendanceLast7Days() {
+    try {
+      return await supabase.rpc('attendance_last_7_days');
+    } catch (e) { return logError('getAttendanceLast7Days', e); }
+  },
+
+  // --- FINANCES & PAYMENTS ---
+  async getFinancialSummary(year, month) {
+    try {
+      return await supabase.rpc('financial_summary_month', { 
+        p_year: parseInt(year), 
+        p_month: parseInt(month) 
+      });
+    } catch (e) { return logError('getFinancialSummary', e); }
+  },
+
+  async getPayments(filters = {}) {
+    try {
+      let query = supabase.from('payments').select('*, students(name, classrooms:classroom_id(name))');
+      if (filters.status && filters.status !== 'all') query = query.eq('status', filters.status);
+      if (filters.year) {
+        query = query.gte('due_date', `${filters.year}-01-01`).lte('due_date', `${filters.year}-12-31`);
+      }
+      if (filters.search) query = query.ilike('students.name', `%${filters.search}%`);
+      return await query.order('created_at', { ascending: false });
+    } catch (e) { return logError('getPayments', e); }
+  },
+
+  async getPaymentStats() {
+    try {
+      const now = new Date();
+      const month = now.toLocaleString('es-ES', { month: 'long' });
+      const formattedMonth = month.charAt(0).toUpperCase() + month.slice(1);
+      
+      const [incomeRes, pendingRes, overdueRes, reviewRes] = await Promise.all([
+        supabase.from('payments').select('amount').in('status', ['paid', 'pagado', 'confirmado']).ilike('month_paid', formattedMonth),
+        supabase.from('payments').select('id', { count: 'exact', head: true }).in('status', ['pending', 'pendiente']),
+        supabase.from('payments').select('id', { count: 'exact', head: true }).in('status', ['overdue', 'vencido']),
+        supabase.from('payments').select('id', { count: 'exact', head: true }).in('status', ['review', 'revision', 'en revision'])
+      ]);
+
+      const income = (incomeRes.data || []).reduce((sum, p) => sum + Number(p.amount), 0);
+
+      return {
+        data: {
+          incomeMonth: income,
+          pending:   pendingRes.count  || 0,
+          overdue:   overdueRes.count  || 0,
+          toApprove: reviewRes.count   || 0
+        },
+        error: null
+      };
+    } catch (e) { return logError('getPaymentStats', e); }
+  },
+
+  async createManualPayment(data) {
+    return await supabase.from('payments').insert(data).select().single();
+  },
+
+  async updatePayment(id, updates) {
+    return await supabase.from('payments').update(updates).eq('id', id);
+  },
+
+  async deletePayment(id) {
+    return await supabase.from('payments').delete().eq('id', id);
+  },
+
+  async runPaymentCycle() {
+    try {
+      return await supabase.rpc('run_payment_cycle');
+    } catch (e) { return logError('runPaymentCycle', e); }
+  },
+
+  // --- INQUIRIES / REPORTES ---
+  async getInquiries(filters = {}) {
+    try {
+      let query = supabase.from('inquiries').select('*, parent:parent_id(name, email)').order('created_at', { ascending: false });
+      if (filters.status && filters.status !== 'all') query = query.eq('status', filters.status);
+      return await query;
+    } catch (e) { return logError('getInquiries', e); }
+  },
+
+  async updateInquiry(id, updates) {
+    return await supabase.from('inquiries').update(updates).eq('id', id);
+  },
+
+  // --- CONFIGURACIÓN ---
+  async getSchoolSettings() {
+    try {
+      // .maybeSingle() devuelve null si no hay fila, en lugar de Error 406
+      return await supabase.from('school_settings').select('*').eq('id', 1).maybeSingle();
+    } catch (e) { return logError('getSchoolSettings', e); }
+  },
+
+  async updateSchoolSettings(updates) {
+    return await supabase.from('school_settings').update(updates).eq('id', 1);
+  },
+
+  // --- CLASSROOMS ---
+  async getClassroomsWithOccupancy() {
+    return QueryCache.get('dir_classrooms_occ', async () => {
+      try {
+        const { data, error } = await supabase
+          .from(TABLES.CLASSROOMS)
+          .select('id, name, level, capacity, profiles:teacher_id(name), students(count)')
+          .order('name');
+        if (error) throw error;
+        const normalized = (data || []).map(r => ({
+          ...r,
+          student_count: r.students?.[0]?.count || 0
+        }));
+        return { data: normalized, error: null };
+      } catch (e) { return logError('getClassroomsWithOccupancy', e); }
+    }, 3 * 60_000);
+  },
+
+  // --- CHAT ---
+  async getChatUsers(myId, roleFilter) {
+    try {
+      let query = supabase.from('profiles').select('*').neq('id', myId);
+      if (roleFilter && roleFilter !== 'all') query = query.eq('role', roleFilter);
+      return await query.order('name');
+    } catch (e) { return logError('getChatUsers', e); }
+  },
+
+  async getStudentsByParentIds(ids) {
+    try {
+      return await supabase.from(TABLES.STUDENTS).select('parent_id, name, classrooms:classroom_id(name)').in('parent_id', ids);
+    } catch (e) { return logError('getStudentsByParentIds', e); }
+  },
+
+  async getChatHistory(otherId) {
+    try {
+      return await supabase.rpc('get_direct_messages', { p_other_user_id: otherId });
+    } catch (e) { return logError('getChatHistory', e); }
+  },
+
+  async sendMessage(sender_id, receiver_id, content) {
+    return await supabase.from('messages').insert({ sender_id, receiver_id, content });
+  },
+
+  // --- ESTUDIANTES ---
+  async getStudents() {
+    return QueryCache.get('dir_students', async () => {
+      try {
+        // Intentar con classroom_id (columna estándar del schema)
+        const res = await withTimeout(() =>
+          supabase.from('students')
+            .select('id, name, is_active, parent_id, classroom_id, matricula, p1_name, p1_phone, p1_email, classrooms:classroom_id(name)')
+            .order('name')
+        );
+        // Si falla por columna inexistente, intentar sin classroom_id
+        if (res.error && (res.error.message?.includes('classroom_id') || res.error.code === '42703')) {
+          console.warn('[DirectorApi] classroom_id no existe, usando select básico');
+          return await withTimeout(() =>
+            supabase.from('students')
+              .select('id, name, is_active, parent_id, p1_name, p1_phone, p1_email')
+              .order('name')
+          );
+        }
+        return res;
+      } catch (e) { return logError('getStudents', e); }
+    }, 3 * 60_000);
+  },
+  async createStudent(data) {
+    try {
+      const result = await withTimeout(() => supabase.from(TABLES.STUDENTS).insert(data).select().single());
+      QueryCache.invalidate('dir_students');
+      return result;
+    } catch (e) { return logError('createStudent', e); }
+  },
+  async updateStudent(id, data) {
+    const numId = parseInt(id, 10);
+    if (isNaN(numId)) return { data: null, error: 'ID de estudiante inválido' };
+
+    const clean = { ...data };
+    if ('horario' in clean) { clean.schedule = clean.horario || null; delete clean.horario; }
+    if ('classroom_id' in clean) clean.classroom_id = clean.classroom_id ? parseInt(clean.classroom_id) : null;
+    if ('age'          in clean) clean.age          = clean.age ? parseInt(clean.age) : null;
+    if ('monthly_fee'  in clean) clean.monthly_fee  = clean.monthly_fee != null ? parseFloat(clean.monthly_fee) : 0;
+    if ('due_day'      in clean) clean.due_day      = clean.due_day ? parseInt(clean.due_day) : 5;
+    delete clean.stAge;
+
+    const result = await withTimeout(() => supabase.from(TABLES.STUDENTS).update(clean).eq('id', numId).select().single());
+
+    if (result.error) {
+      console.error('[updateStudent] Error fatal:', result.error.message);
+    }
+    QueryCache.invalidate('dir_students');
+    return result;
+  },
+  async deleteStudent(id) {
+    const result = await supabase.from(TABLES.STUDENTS).delete().eq('id', id);
+    QueryCache.invalidate('dir_students');
+    return result;
+  },
+
+  // --- PERSONAL (MAESTROS/ASISTENTES) ---
+  async getTeachers() {
+    return QueryCache.get('dir_teachers', async () => {
+      try {
+        const { data, error } = await withTimeout(() =>
+          supabase.from(TABLES.PROFILES)
+            .select('id, name, role, email, phone, avatar_url, classrooms!classrooms_teacher_id_fkey(id, name)')
+            .in('role', ['maestra', 'asistente'])
+            .order('name')
+        );
+        if (error) throw error;
+        const normalized = (data || []).map(t => ({
+          ...t,
+          classroom_id: t.classrooms?.[0]?.id || t.classrooms?.id || null,
+          classrooms: t.classrooms?.[0] || t.classrooms || null
+        }));
+        return { data: normalized, error: null };
+      } catch (e) { return logError('getTeachers', e); }
+    }, 5 * 60_000);
+  },
+
+  async updateTeacher(id, data) {
+    const { classroom_id, ...profileData } = data;
+    if (classroom_id !== undefined) {
+      await supabase.from(TABLES.CLASSROOMS).update({ teacher_id: null }).eq('teacher_id', id);
+      if (classroom_id) {
+        await supabase.from(TABLES.CLASSROOMS).update({ teacher_id: id }).eq('id', classroom_id);
+      }
+    }
+    const result = await supabase.from(TABLES.PROFILES).update(profileData).eq('id', id);
+    QueryCache.invalidate('dir_teachers');
+    QueryCache.invalidate('classrooms_list');
+    return result;
+  },
+
+  async getClassrooms() {
+    return QueryCache.get('dir_classrooms', async () =>
+      supabase.from(TABLES.CLASSROOMS).select('id, name, level, capacity, teacher:teacher_id(name)').order('name'),
+      5 * 60_000
+    );
+  },
+
+  async generateMonthlyCharges(month, year) {
+    try {
+      return await supabase.rpc('generate_monthly_charges', { 
+        p_month: Number(month), 
+        p_year: Number(year) 
+      });
+    } catch (e) { return logError('generateMonthlyCharges', e); }
+  },
+
+  async getPaymentById(id) {
+    try {
+      return await supabase.from('payments')
+        .select('*, students:student_id(name, p1_email, p2_email, classrooms:classroom_id(name))')
+        .eq('id', id).single();
+    } catch (e) { return logError('getPaymentById', e); }
+  },
+
+  async sendPaymentReceipt(paymentId) {
+      try {
+        const { data: p, error } = await this.getPaymentById(paymentId);
+        if (error || !p) { console.warn('[sendPaymentReceipt] Payment not found:', paymentId); return false; }
+
+        const emails = [p.students?.p1_email, p.students?.p2_email].filter(e => e && e.includes('@'));
+        if (!emails.length) { console.warn('[sendPaymentReceipt] No valid emails for payment:', paymentId); return false; }
+
+        const studentName = p.students?.name || 'Estudiante';
+        const amount  = Number(p.amount || 0).toLocaleString('es-ES', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+        const month   = p.month_paid || 'Colegiatura';
+        const method  = (p.method || 'efectivo').charAt(0).toUpperCase() + (p.method || 'efectivo').slice(1);
+        const dateStr = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+        const classroom = p.students?.classrooms?.name || '';
+
+        const rows = [
+          ['Estudiante', studentName],
+          ['Concepto',   month],
+          ['Monto',      amount],
+          ['Método',     method],
+          ['Fecha',      dateStr]
+        ].map(([label, value], i) => {
+          const border = i < 4 ? 'border-bottom:1px solid #d1fae5;' : '';
+          const valueStyle = label === 'Monto'
+            ? 'text-align:right;font-weight:800;color:#16a34a;font-size:16px;padding:6px 0;' + border
+            : 'text-align:right;font-weight:700;color:#111827;padding:6px 0;' + border;
+          return '<tr><td style="color:#6b7280;padding:6px 0;' + border + '">' + label + '</td>' +
+                 '<td style="' + valueStyle + '">' + value + '</td></tr>';
+        }).join('');
+
+        const classroomLine = classroom ? ' (' + classroom + ')' : '';
+
+        const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"></head>' +
+          '<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;">' +
+          '<div style="max-width:560px;margin:32px auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">' +
+            '<div style="background:linear-gradient(135deg,#16a34a,#15803d);padding:32px 40px;text-align:center;">' +
+              '<h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">✅ Pago Confirmado</h1>' +
+              '<p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:14px;">SaaS Platform — Recibo de Pago</p>' +
+            '</div>' +
+            '<div style="padding:32px 40px;">' +
+              '<p style="margin:0 0 8px;color:#374151;font-size:15px;">Hola,</p>' +
+              '<p style="margin:0 0 24px;color:#374151;font-size:15px;">Se ha confirmado el pago de colegiatura para <strong>' + studentName + '</strong>' + classroomLine + '.</p>' +
+              '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:20px 24px;margin-bottom:24px;">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:14px;">' + rows + '</table>' +
+              '</div>' +
+              '<p style="margin:0 0 24px;color:#6b7280;font-size:13px;text-align:center;">Gracias por tu puntualidad y compromiso con la educación de tu hijo/a.</p>' +
+              '<div style="text-align:center;">' +
+                '<a href="https://SaaS Platformkids.com/panel_padres.html" style="display:inline-block;background:#16a34a;color:#fff;padding:12px 28px;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none;">Ver mi Panel →</a>' +
+              '</div>' +
+            '</div>' +
+            '<div style="background:#f9fafb;border-top:1px solid #f0f0f0;padding:16px 40px;text-align:center;">' +
+              '<p style="margin:0;font-size:11px;color:#9ca3af;">SaaS Platform · Correo automático, por favor no respondas.</p>' +
+            '</div>' +
+          '</div></body></html>';
+
+        const { sendEmail } = await import('../shared/supabase.js');
+        const result = await sendEmail(emails, 'Recibo de Pago — ' + month + ' · ' + studentName, html);
+        if (result) console.log('[sendPaymentReceipt] Sent to:', emails);
+        return !!result;
+      } catch (e) {
+        console.error('[sendPaymentReceipt] Error:', e);
+        return false;
+      }
+    }
+};

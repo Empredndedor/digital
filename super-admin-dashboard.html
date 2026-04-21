@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Admin | Tu Negocio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+          theme: {
+            extend: {
+              colors: {
+                primary: '#2563eb',
+                secondary: '#1e40af',
+              }
+            }
+          }
+        }
+    </script>
+    <link rel="icon" href="./DIGITAL/logo/favicon.ico" type="image/x-icon">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body class="bg-slate-50 font-sans antialiased" x-data="superAdminDashboard">
+    
+    <!-- Security Overlay -->
+    <template x-if="!isAuthorized && !loadingAuth">
+        <div class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center p-6 text-center">
+            <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-4xl mb-6">
+                <i class="bi bi-shield-lock"></i>
+            </div>
+            <h1 class="text-3xl font-bold text-slate-900 mb-2">Acceso Restringido</h1>
+            <p class="text-slate-600 max-w-md mb-8">Esta área es exclusiva para administradores globales de SaaS Platform.</p>
+            <button @click="logout" class="px-8 py-3 bg-primary text-white font-bold rounded-xl shadow-lg shadow-primary/20 hover:bg-secondary transition-all">
+                Cerrar Sesión
+            </button>
+        </div>
+    </template>
+
+    <div class="min-h-screen flex" x-show="isAuthorized" x-cloak>
+        <!-- Sidebar -->
+        <aside class="w-72 bg-slate-900 text-white flex-shrink-0 flex flex-col">
+            <div class="p-8">
+                <div class="flex items-center gap-3 mb-2">
+                    <div class="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white">
+                        <i class="bi bi-grid-1x2-fill"></i>
+                    </div>
+                    <h2 class="text-2xl font-black tracking-tight">Tu <span class="text-primary">Negocio</span></h2>
+                </div>
+                <p class="text-xs text-slate-400 font-medium uppercase tracking-widest">Global Control Panel</p>
+            </div>
+            
+            <nav class="mt-4 flex-1 px-4 space-y-1">
+                <button @click="view = 'stats'" :class="view === 'stats' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center gap-3 py-3 px-4 rounded-xl transition-all font-semibold">
+                    <i class="bi bi-speedometer2"></i> Resumen Global
+                </button>
+                <button @click="view = 'orgs'" :class="view === 'orgs' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center gap-3 py-3 px-4 rounded-xl transition-all font-semibold">
+                    <i class="bi bi-buildings"></i> Organizaciones
+                </button>
+                <button @click="view = 'onboarding'" :class="view === 'onboarding' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center gap-3 py-3 px-4 rounded-xl transition-all font-semibold">
+                    <i class="bi bi-plus-circle"></i> Nuevo Negocio
+                </button>
+                <button @click="view = 'reports'" :class="view === 'reports' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-slate-400 hover:bg-slate-800 hover:text-white'" class="w-full flex items-center gap-3 py-3 px-4 rounded-xl transition-all font-semibold">
+                    <i class="bi bi-bar-chart-line"></i> Reportes Detallados
+                </button>
+            </nav>
+
+            <div class="p-6 border-t border-slate-800">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-primary font-bold">SA</div>
+                    <div class="overflow-hidden">
+                        <p class="text-sm font-bold truncate" x-text="userEmail"></p>
+                        <p class="text-xs text-slate-500">Super Administrador</p>
+                    </div>
+                </div>
+                <button @click="logout" class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all font-bold text-sm">
+                    <i class="bi bi-box-arrow-right"></i> Salir del Sistema
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-10 overflow-y-auto">
+            <!-- Header -->
+            <header class="flex justify-between items-end mb-10">
+                <div>
+                    <p class="text-slate-500 font-medium mb-1" x-text="new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })"></p>
+                    <h1 class="text-4xl font-black text-slate-900" x-text="viewTitle()"></h1>
+                </div>
+                <div class="flex gap-3">
+                    <button class="p-3 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-all">
+                        <i class="bi bi-bell"></i>
+                    </button>
+                    <button class="p-3 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-all">
+                        <i class="bi bi-gear"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- View: Stats -->
+            <div x-show="view === 'stats'" class="space-y-8" x-transition>
+                <!-- Key Metrics -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                        <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center text-xl mb-6">
+                            <i class="bi bi-buildings"></i>
+                        </div>
+                        <p class="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">Total Negocios</p>
+                        <h3 class="text-4xl font-black text-slate-900" x-text="stats.totalOrgs">0</h3>
+                        <p class="text-green-500 text-xs font-bold mt-2"><i class="bi bi-arrow-up"></i> +12% este mes</p>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                        <div class="w-12 h-12 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center text-xl mb-6">
+                            <i class="bi bi-currency-dollar"></i>
+                        </div>
+                        <p class="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">Ingresos MRR</p>
+                        <h3 class="text-4xl font-black text-slate-900" x-text="`$${stats.mrr}`">0</h3>
+                        <p class="text-green-500 text-xs font-bold mt-2"><i class="bi bi-arrow-up"></i> +5.4% vs mes anterior</p>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                        <div class="w-12 h-12 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center text-xl mb-6">
+                            <i class="bi bi-people"></i>
+                        </div>
+                        <p class="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">Usuarios Activos</p>
+                        <h3 class="text-4xl font-black text-slate-900">1,248</h3>
+                        <p class="text-slate-400 text-xs font-bold mt-2">En todas las estancias</p>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                        <div class="w-12 h-12 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center text-xl mb-6">
+                            <i class="bi bi-star"></i>
+                        </div>
+                        <p class="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">Tasa Retención</p>
+                        <h3 class="text-4xl font-black text-slate-900">98.2%</h3>
+                        <p class="text-green-500 text-xs font-bold mt-2">Excelente salud</p>
+                    </div>
+                </div>
+
+                <!-- Growth Chart Placeholder -->
+                <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100 h-96 flex flex-col">
+                    <div class="flex justify-between items-center mb-8">
+                        <h3 class="text-xl font-bold text-slate-900">Crecimiento de la Plataforma</h3>
+                        <select class="bg-slate-50 border-none rounded-xl text-sm font-bold px-4 py-2">
+                            <option>Últimos 6 meses</option>
+                            <option>Último año</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 flex items-center justify-center">
+                        <div class="text-center">
+                            <i class="bi bi-graph-up text-4xl text-slate-300 mb-4 block"></i>
+                            <p class="text-slate-400 font-medium">Gráfico de crecimiento interactivo (Chart.js)</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Organizations -->
+            <div x-show="view === 'orgs'" class="space-y-6" x-transition>
+                <div class="flex justify-between items-center">
+                    <div class="relative w-96">
+                        <i class="bi bi-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" placeholder="Buscar negocio por nombre o ID..." class="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all">
+                    </div>
+                    <button @click="view = 'onboarding'" class="bg-primary text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-primary/20 hover:bg-secondary transition-all flex items-center gap-2">
+                        <i class="bi bi-plus-lg"></i> Nuevo Negocio
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <template x-for="org in organizations" :key="org.id">
+                        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 flex items-center justify-between hover:border-primary/30 transition-all group">
+                            <div class="flex items-center gap-6">
+                                <div class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center overflow-hidden border border-slate-100">
+                                    <template x-if="org.branding?.logo_url">
+                                        <img :src="org.branding.logo_url" class="w-full h-full object-cover">
+                                    </template>
+                                    <template x-if="!org.branding?.logo_url">
+                                        <i class="bi bi-building text-2xl text-slate-300"></i>
+                                    </template>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-3 mb-1">
+                                        <h4 class="text-xl font-bold text-slate-900" x-text="org.name"></h4>
+                                        <span class="px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full" 
+                                              :class="org.plan_id === 'pro' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'"
+                                              x-text="org.plan_id || 'free'"></span>
+                                    </div>
+                                    <div class="flex items-center gap-4 text-sm text-slate-500 font-medium">
+                                        <span><i class="bi bi-link-45deg"></i> <span x-text="`${org.slug}.saasplatform.com`"></span></span>
+                                        <span><i class="bi bi-calendar3"></i> <span x-text="new Date(org.created_at).toLocaleDateString()"></span></span>
+                                        <span :class="org.status === 'active' ? 'text-green-500' : 'text-red-500'">
+                                            <i class="bi bi-circle-fill text-[8px] mr-1"></i> <span x-text="org.status"></span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <button class="p-3 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-xl transition-all" title="Ver Reporte">
+                                    <i class="bi bi-file-earmark-bar-graph"></i>
+                                </button>
+                                <button class="p-3 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-xl transition-all" title="Configurar Branding">
+                                    <i class="bi bi-palette"></i>
+                                </button>
+                                <button class="p-3 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all" title="Suspender Cuenta">
+                                    <i class="bi bi-slash-circle"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- View: Onboarding Form -->
+            <div x-show="view === 'onboarding'" class="max-w-3xl" x-transition>
+                <div class="bg-white p-10 rounded-[2rem] shadow-sm border border-slate-100">
+                    <form @submit.prevent="submitOnboarding" class="space-y-8">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div class="space-y-2">
+                                <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Nombre del Negocio</label>
+                                <input type="text" x-model="form.name" required class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-medium" placeholder="Ej: Estancia Los Querubines">
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Subdominio</label>
+                                <div class="relative">
+                                    <input type="text" x-model="form.slug" required class="w-full pl-5 pr-40 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-bold text-primary" placeholder="querubines">
+                                    <span class="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">.saasplatform.com</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-6 border-t border-slate-50">
+                            <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-6">Administrador Inicial</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div class="space-y-2">
+                                    <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Nombre Completo</label>
+                                    <input type="text" x-model="form.adminName" required class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-medium">
+                                </div>
+                                <div class="space-y-2">
+                                    <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Email de Acceso</label>
+                                    <input type="email" x-model="form.email" required class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-medium">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-6 border-t border-slate-50 grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div class="space-y-2">
+                                <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Plan de Suscripción</label>
+                                <select x-model="form.planId" class="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-bold text-slate-700 appearance-none">
+                                    <option value="free">Plan Gratuito (Limitado)</option>
+                                    <option value="basic">Plan Básico ($29.99/mes)</option>
+                                    <option value="pro">Plan Profesional ($99.99/mes)</option>
+                                </select>
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-sm font-bold text-slate-700 uppercase tracking-wider ml-1">Color de Marca</label>
+                                <div class="flex gap-4">
+                                    <input type="color" x-model="form.primaryColor" class="h-14 w-20 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer p-1">
+                                    <input type="text" x-model="form.primaryColor" class="flex-1 px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-mono font-bold uppercase">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" :disabled="loading" class="w-full py-5 bg-primary text-white rounded-2xl font-black text-lg shadow-xl shadow-primary/30 hover:bg-secondary transition-all disabled:opacity-50 flex items-center justify-center gap-3">
+                            <template x-if="!loading">
+                                <span class="flex items-center gap-3"><i class="bi bi-rocket-takeoff"></i> Activar Organización</span>
+                            </template>
+                            <template x-if="loading">
+                                <span class="flex items-center gap-3"><svg class="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Configurando Sistema...</span>
+                            </template>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module">
+        import { supabase } from './DIGITAL/js/shared/supabase.js';
+        import { OnboardingService } from './src/modules/super-admin/OnboardingService.js';
+
+        document.addEventListener('alpine:init', () => {
+          Alpine.data('superAdminDashboard', () => ({
+            view: 'stats',
+            loading: false,
+            loadingAuth: true,
+            isAuthorized: false,
+            userEmail: '',
+            organizations: [],
+            stats: { totalOrgs: 0, mrr: '2,450.00' },
+            form: {
+                name: '', slug: '', adminName: '', email: '', planId: 'free', primaryColor: '#2563eb', logo: null
+            },
+
+            async init() {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return window.location.href = './DIGITAL/login.html';
+                
+                this.userEmail = user.email;
+
+                // Security Check
+                const { data: sa } = await supabase.from('super_admins').select('user_id').eq('user_id', user.id).maybeSingle();
+                if (!sa) {
+                    this.isAuthorized = false;
+                    this.loadingAuth = false;
+                    return;
+                }
+                
+                this.isAuthorized = true;
+                this.loadingAuth = false;
+                this.loadOrganizations();
+            },
+
+            viewTitle() {
+                return { stats: 'Panel de Control Global', orgs: 'Gestión de Organizaciones', onboarding: 'Activar Nuevo Cliente', reports: 'Análisis de Datos' }[this.view];
+            },
+
+            async loadOrganizations() {
+                const { data } = await supabase
+                    .from('organizations')
+                    .select('*, branding(*)')
+                    .order('created_at', { ascending: false });
+                
+                this.organizations = data || [];
+                this.stats.totalOrgs = this.organizations.length;
+            },
+
+            async submitOnboarding() {
+                this.loading = true;
+                try {
+                    // 1. Create User via Admin API (In production this should be a Supabase Edge Function)
+                    // We simulate the admin creation for now.
+                    const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+                        email: this.form.email,
+                        password: 'TemporaryPassword123!',
+                        email_confirm: true,
+                        user_metadata: { name: this.form.adminName }
+                    });
+
+                    if (authError) throw authError;
+
+                    // 2. Call Service
+                    const result = await OnboardingService.createOrganization(this.form, authUser.user);
+                    
+                    if (result.success) {
+                        alert('¡Sistema Activado! El nuevo negocio ya puede acceder a su subdominio.');
+                        this.view = 'orgs';
+                        this.loadOrganizations();
+                    } else {
+                        alert('Error en configuración: ' + result.error);
+                    }
+                } catch (err) {
+                    alert('Error crítico: ' + err.message);
+                } finally {
+                    this.loading = false;
+                }
+            },
+
+            async logout() {
+                await supabase.auth.signOut();
+                window.location.href = './DIGITAL/login.html';
+            }
+          }));
+        });
+    </script>
+</body>
+</html>

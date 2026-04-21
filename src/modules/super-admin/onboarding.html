@@ -1,0 +1,117 @@
+<!-- onboarding.html -->
+<div x-data="onboardingForm()" class="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-lg">
+    <h2 class="text-2xl font-bold mb-6 text-gray-800">Crear Nueva Organización</h2>
+    
+    <form @submit.prevent="submit">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Organization Name -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Nombre del Negocio</label>
+                <input type="text" x-model="form.name" required
+                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary sm:text-sm">
+            </div>
+
+            <!-- Subdomain / Slug -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Subdominio</label>
+                <div class="mt-1 flex rounded-md shadow-sm">
+                    <input type="text" x-model="form.slug" required
+                        class="block w-full flex-1 rounded-none rounded-l-md border-gray-300 focus:border-primary focus:ring-primary sm:text-sm">
+                    <span class="inline-flex items-center rounded-r-md border border-l-0 border-gray-300 bg-gray-50 px-3 text-gray-500 sm:text-sm">
+                        .SaaS Platformkids.com
+                    </span>
+                </div>
+            </div>
+
+            <!-- Admin Info -->
+            <div class="md:col-span-2">
+                <h3 class="text-lg font-medium text-gray-900 border-b pb-2 mb-4">Administrador</h3>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Nombre Admin</label>
+                <input type="text" x-model="form.adminName" required
+                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary sm:text-sm">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Email Admin</label>
+                <input type="email" x-model="form.email" required
+                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary sm:text-sm">
+            </div>
+
+            <!-- Plan Selection -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Plan</label>
+                <select x-model="form.planId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary sm:text-sm">
+                    <option value="free">Free</option>
+                    <option value="basic">Basic</option>
+                    <option value="pro">Pro</option>
+                </select>
+            </div>
+
+            <!-- Primary Color -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Color de Marca</label>
+                <input type="color" x-model="form.primaryColor"
+                    class="mt-1 block w-full h-10 rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary sm:text-sm">
+            </div>
+        </div>
+
+        <div class="mt-8 flex justify-end">
+            <button type="submit" :disabled="loading"
+                class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-primary hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50">
+                <template x-if="!loading">
+                    <span>Crear Organización</span>
+                </template>
+                <template x-if="loading">
+                    <span>Procesando...</span>
+                </template>
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+function onboardingForm() {
+    return {
+        loading: false,
+        form: {
+            name: '',
+            slug: '',
+            adminName: '',
+            email: '',
+            planId: 'free',
+            primaryColor: '#2563eb'
+        },
+        async submit() {
+            this.loading = true;
+            try {
+                // 1. Auth: Create user (usually handled by a backend function for security)
+                // Here we simulate the process
+                const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+                    email: this.form.email,
+                    password: 'TemporaryPassword123!', // Should be randomized or sent via email
+                    email_confirm: true
+                });
+
+                if (authError) throw authError;
+
+                // 2. Onboarding Service
+                const result = await OnboardingService.createOrganization(this.form, authUser.user);
+                
+                if (result.success) {
+                    alert('Organización creada exitosamente');
+                    window.location.reload();
+                } else {
+                    throw new Error(result.error);
+                }
+            } catch (err) {
+                alert('Error: ' + err.message);
+            } finally {
+                this.loading = false;
+            }
+        }
+    }
+}
+</script>

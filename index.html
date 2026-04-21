@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaaS Platform - Gestión Inteligente para Estancias</title>
+  <meta name="description" content="La plataforma líder para la administración de estancias infantiles, guarderías y centros educativos. Control total, comunicación en tiempo real y seguridad garantizada.">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#2563eb',
+            secondary: '#1e40af',
+            accent: '#f59e0b',
+          }
+        }
+      }
+    }
+  </script>
+  
+  <!-- AOS Animations -->
+  <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+  <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+  
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .hero-gradient {
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+    }
+  </style>
+</head>
+<body class="bg-white text-slate-900 overflow-x-hidden" x-data="{ open: false }">
+
+  <!-- Header -->
+  <header class="fixed top-0 left-0 w-full z-[60] bg-white/80 backdrop-blur-md border-b border-slate-100">
+    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-2">
+        <div class="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white">
+          <i class="bi bi-grid-1x2-fill"></i>
+        </div>
+        <span class="text-xl font-bold tracking-tight text-slate-800">SaaS Platform</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
+        <a href="#features" class="hover:text-primary transition-colors">Funcionalidades</a>
+        <a href="#soluciones" class="hover:text-primary transition-colors">Soluciones</a>
+        <a href="#precios" class="hover:text-primary transition-colors">Precios</a>
+        <a href="#contacto" class="hover:text-primary transition-colors">Contacto</a>
+      </nav>
+
+      <div class="flex items-center gap-4">
+        <a href="login.html" class="hidden md:inline-flex text-sm font-semibold text-slate-700 hover:text-primary">Iniciar Sesión</a>
+        <a href="login.html" class="bg-primary text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg shadow-primary/20 hover:bg-secondary transition-all">Acceso al Panel</a>
+        
+        <button @click="open = !open" class="md:hidden text-2xl">
+          <i class="bi" :class="open ? 'bi-x' : 'bi-list'"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Móvil Nav -->
+    <div x-show="open" x-cloak class="md:hidden absolute top-16 left-0 w-full bg-white border-b border-slate-100 p-6 flex flex-col gap-4 shadow-xl">
+      <a href="#features" @click="open=false" class="font-medium">Funcionalidades</a>
+      <a href="#soluciones" @click="open=false" class="font-medium">Soluciones</a>
+      <a href="#precios" @click="open=false" class="font-medium">Precios</a>
+      <a href="#contacto" @click="open=false" class="font-medium">Contacto</a>
+      <hr>
+      <a href="login.html" class="font-bold text-primary">Acceso Usuarios</a>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero-gradient pt-40 pb-20 px-4">
+    <div class="max-w-7xl mx-auto text-center">
+      <span class="inline-block px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest mb-6" data-aos="fade-down">Software para Estancias Modernas</span>
+      <h1 class="text-5xl md:text-7xl font-extrabold text-slate-900 mb-8 leading-tight" data-aos="fade-up">
+        Transforma la gestión de <br class="hidden md:block"> tu centro educativo
+      </h1>
+      <p class="text-xl text-slate-600 max-w-3xl mx-auto mb-12 leading-relaxed" data-aos="fade-up" data-aos-delay="100">
+        La herramienta todo-en-uno para administrar estancias infantiles. Automatiza pagos, mejora la comunicación con los padres y garantiza la seguridad de cada pequeño.
+      </p>
+      <div class="flex flex-col sm:flex-row justify-center items-center gap-4" data-aos="fade-up" data-aos-delay="200">
+        <a href="https://wa.me/18298038484" class="bg-primary text-white px-8 py-4 rounded-full text-lg font-bold shadow-xl shadow-primary/30 hover:bg-secondary transition-all">Empezar Ahora</a>
+        <a href="#features" class="bg-white text-slate-700 border border-slate-200 px-8 py-4 rounded-full text-lg font-bold hover:bg-slate-50 transition-all">Ver Demo</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Grid -->
+  <section id="features" class="py-24 bg-white px-4">
+    <div class="max-w-7xl mx-auto text-center mb-16">
+      <h2 class="text-3xl md:text-4xl font-bold text-slate-900 mb-4">Todo lo que necesitas para crecer</h2>
+      <p class="text-slate-600 max-w-2xl mx-auto">Funcionalidades diseñadas específicamente para los retos diarios de una estancia.</p>
+    </div>
+
+    <div class="max-w-7xl mx-auto grid md:grid-cols-3 gap-8">
+      <div class="p-8 rounded-3xl bg-slate-50 border border-slate-100 hover:border-primary/20 transition-all" data-aos="fade-up">
+        <div class="w-12 h-12 bg-blue-500 rounded-2xl flex items-center justify-center text-white text-2xl mb-6">
+          <i class="bi bi-person-check-fill"></i>
+        </div>
+        <h3 class="text-xl font-bold mb-3">Control de Asistencia</h3>
+        <p class="text-slate-600">Registro digital de entrada y salida con notificaciones automáticas a los padres en tiempo real.</p>
+      </div>
+
+      <div class="p-8 rounded-3xl bg-slate-50 border border-slate-100 hover:border-primary/20 transition-all" data-aos="fade-up" data-aos-delay="100">
+        <div class="w-12 h-12 bg-green-500 rounded-2xl flex items-center justify-center text-white text-2xl mb-6">
+          <i class="bi bi-credit-card-fill"></i>
+        </div>
+        <h3 class="text-xl font-bold mb-3">Gestión de Pagos</h3>
+        <p class="text-slate-600">Automatiza la facturación mensual, recibe comprobantes digitales y lleva un control de deudas sin esfuerzo.</p>
+      </div>
+
+      <div class="p-8 rounded-3xl bg-slate-50 border border-slate-100 hover:border-primary/20 transition-all" data-aos="fade-up" data-aos-delay="200">
+        <div class="w-12 h-12 bg-purple-500 rounded-2xl flex items-center justify-center text-white text-2xl mb-6">
+          <i class="bi bi-chat-heart-fill"></i>
+        </div>
+        <h3 class="text-xl font-bold mb-3">Comunicación Privada</h3>
+        <p class="text-slate-600">Canal exclusivo entre maestras y padres. Envía reportes diarios, fotos y anuncios importantes de forma segura.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Santo Domingo Map Section -->
+  <section class="py-24 bg-slate-50 px-4">
+    <div class="max-w-7xl mx-auto grid md:grid-cols-2 gap-12 items-center">
+      <div data-aos="fade-right">
+        <h2 class="text-4xl font-bold mb-6 text-slate-900">Nuestra Presencia en <br> Santo Domingo</h2>
+        <p class="text-lg text-slate-600 mb-8">
+          Estamos expandiendo nuestra red de estancias aliadas en todo el Distrito Nacional y alrededores. Únete a la comunidad de centros educativos que ya están innovando.
+        </p>
+        <ul class="space-y-4 mb-8">
+          <li class="flex items-center gap-3 font-medium text-slate-700">
+            <i class="bi bi-check-circle-fill text-primary"></i> Cobertura total en Santo Domingo
+          </li>
+          <li class="flex items-center gap-3 font-medium text-slate-700">
+            <i class="bi bi-check-circle-fill text-primary"></i> Soporte técnico local 24/7
+          </li>
+          <li class="flex items-center gap-3 font-medium text-slate-700">
+            <i class="bi bi-check-circle-fill text-primary"></i> Capacitación presencial para tu personal
+          </li>
+        </ul>
+        <a href="https://wa.me/18298038484" class="text-primary font-bold inline-flex items-center gap-2 hover:gap-3 transition-all">
+          Contactar con un asesor local <i class="bi bi-arrow-right"></i>
+        </a>
+      </div>
+      <div class="rounded-3xl overflow-hidden shadow-2xl h-[400px] bg-slate-200 relative border-8 border-white" data-aos="fade-left">
+        <!-- Mapa de Santo Domingo (Google Maps Embed Genérico) -->
+        <iframe 
+          src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d121059.0471115601!2d-69.98856994999999!3d18.4718609!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8eaf89f1107ea5ab%3A0xd6c58741f7242445!2sSanto%20Domingo!5e0!3m2!1ses-419!2sdo!4v1713735000000!5m2!1ses-419!2sdo" 
+          width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade">
+        </iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Section -->
+  <section class="py-24 bg-primary px-4 text-white text-center">
+    <div class="max-w-4xl mx-auto" data-aos="zoom-in">
+      <h2 class="text-4xl md:text-5xl font-bold mb-8 leading-tight text-white">¿Listo para llevar tu estancia al siguiente nivel?</h2>
+      <p class="text-xl mb-12 text-white/80">Únete a cientos de directores que ya confían en SaaS Platform para gestionar su negocio.</p>
+      <div class="flex flex-col sm:flex-row justify-center gap-4">
+        <a href="https://wa.me/18298038484" class="bg-white text-primary px-10 py-4 rounded-full text-lg font-bold hover:bg-slate-50 transition-all">Solicitar Información</a>
+        <a href="login.html" class="bg-primary-dark text-white border-2 border-white/30 px-10 py-4 rounded-full text-lg font-bold hover:bg-white/10 transition-all">Acceso Demo</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer id="contacto" class="py-12 bg-white border-t border-slate-100 px-4">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white text-xs">
+          <i class="bi bi-grid-1x2-fill"></i>
+        </div>
+        <span class="text-lg font-bold tracking-tight">SaaS Platform</span>
+      </div>
+      
+      <div class="flex gap-8 text-sm font-medium text-slate-500">
+        <a href="#" class="hover:text-primary">Privacidad</a>
+        <a href="#" class="hover:text-primary">Términos</a>
+        <a href="#" class="hover:text-primary">Seguridad</a>
+      </div>
+
+      <div class="flex gap-4">
+        <a href="https://wa.me/18298038484" class="w-10 h-10 bg-slate-50 rounded-full flex items-center justify-center text-slate-600 hover:bg-primary hover:text-white transition-all">
+          <i class="bi bi-whatsapp"></i>
+        </a>
+        <a href="#" class="w-10 h-10 bg-slate-50 rounded-full flex items-center justify-center text-slate-600 hover:bg-primary hover:text-white transition-all">
+          <i class="bi bi-instagram"></i>
+        </a>
+      </div>
+    </div>
+    <div class="max-w-7xl mx-auto text-center mt-12 text-xs text-slate-400">
+      &copy; 2026 SaaS Platform. Todos los derechos reservados. Santo Domingo, República Dominicana.
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      AOS.init({
+        duration: 800,
+        once: true,
+        offset: 100
+      });
+    });
+  </script>
+
+</body>
+</html>

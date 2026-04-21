@@ -1,0 +1,651 @@
+/* SaaS Platform Modern CSS - Estilo profesional similar a Teams */
+
+:root {
+  /* Core brand colors (single source of truth) */
+  --SaaS Platform-blue: #60A5FA;   /* Azul Calma */
+  --SaaS Platform-green: #4ADE80;  /* Verde Éxito */
+  --SaaS Platform-orange: #FB923C; /* Naranja Pastel */
+  --SaaS Platform-pink: #F472B6;   /* Rosa Suave (Brand) */
+  --SaaS Platform-purple: #7b1fa2;
+  --SaaS Platform-teal: #00897b;
+  --SaaS Platform-yellow: #FACC15; /* Amarillo Suave */
+  --teams-purple: #6264a7;
+  --teams-dark: #2d2c2c;
+
+  /* Sidebar sizing system */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 78px;
+
+  /* Additional palette / utility tokens */
+  --SaaS Platform-red: #F44336;
+  --SaaS Platform-gray: #607D8B;
+
+  /* Shadows & radii */
+  --shadow-sm: 0 2px 4px rgba(0,0,0,0.05);
+  --shadow-md: 0 4px 8px rgba(0,0,0,0.1);
+  --shadow-lg: 0 8px 16px rgba(0,0,0,0.1);
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px; /* rounded-3xl */
+}
+
+/* Gradientes profesionales */
+.gradient-purple-blue {
+  background: linear-gradient(135deg, var(--SaaS Platform-purple), var(--SaaS Platform-blue));
+}
+
+.gradient-green-teal {
+  background: linear-gradient(135deg, var(--SaaS Platform-green), var(--SaaS Platform-teal));
+}
+
+.gradient-orange-pink {
+  background: linear-gradient(135deg, var(--SaaS Platform-orange), var(--SaaS Platform-pink));
+}
+
+/* Estilo de navegación similar a Teams */
+.teams-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+}
+
+.teams-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  transition: all 0.18s ease;
+  text-align: left;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.teams-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  transform: translateX(4px);
+}
+
+.teams-nav-item.active {
+  background-color: rgba(241,245,255,0.9); /* subtle light */
+  border-left: 4px solid var(--SaaS Platform-blue);
+  box-shadow: 0 2px 8px rgba(30,136,229,0.06);
+}
+
+/* Accessible focus/hover/active states */
+.teams-nav-item:focus,
+.teams-nav-item:focus-visible,
+.teams-nav-item[aria-current="page"] {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
+}
+
+/* Accesibilidad: foco visible */
+.teams-nav-item:focus-visible,
+.modern-button:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+/* Notificaciones estilo Teams */
+.notification-badge {
+  background-color: #ff4081;
+  color: white;
+  border-radius: 1rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
+/* Tarjetas modernas */
+.modern-card,
+.card-modern {
+  background-color: white;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  overflow: hidden;
+}
+
+.modern-card:hover,
+.card-modern:hover {
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-lg);
+}
+
+.modern-card-header {
+  padding: 1.25rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  font-weight: 600;
+}
+
+.modern-card-body {
+  padding: 1.25rem;
+}
+
+.modern-card-footer {
+  padding: 1rem 1.25rem;
+  background-color: rgba(0, 0, 0, 0.02);
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+/* Estado deshabilitado común */
+.modern-button[disabled],
+.teams-nav-item[aria-disabled="true"],
+button[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Botones modernos */
+.modern-button {
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.modern-button-primary {
+  background-color: var(--SaaS Platform-pink);
+  color: white;
+}
+
+.modern-button-primary:hover {
+  background-color: #7476b5;
+  box-shadow: 0 4px 12px rgba(98, 100, 167, 0.3);
+}
+
+.modern-button-success {
+  background-color: var(--SaaS Platform-green);
+  color: white;
+}
+
+.modern-button-success:hover {
+  background-color: #4caf50;
+  box-shadow: 0 4px 12px rgba(67, 160, 71, 0.3);
+}
+
+.modern-button-danger {
+  background-color: #e53935;
+  color: white;
+}
+
+.modern-button-danger:hover {
+  background-color: #f44336;
+  box-shadow: 0 4px 12px rgba(229, 57, 53, 0.3);
+}
+
+/* Mensajes estilo Teams */
+.teams-message {
+  display: flex;
+  margin-bottom: 1rem;
+}
+
+.teams-message-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  margin-right: 0.75rem;
+  flex-shrink: 0;
+}
+
+.teams-message-content {
+  background-color: #f5f5f5;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  max-width: 80%;
+}
+
+.teams-message-sender {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  color: var(--teams-purple);
+}
+
+.teams-message-time {
+  font-size: 0.75rem;
+  color: #757575;
+  margin-top: 0.25rem;
+}
+
+.teams-message-mine {
+  flex-direction: row-reverse;
+}
+
+.teams-message-mine .teams-message-avatar {
+  margin-right: 0;
+  margin-left: 0.75rem;
+}
+
+.teams-message-mine .teams-message-content {
+  background-color: #e3f2fd;
+}
+
+/* Animaciones */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideInUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease forwards;
+}
+
+.slide-in {
+  animation: slideInUp 0.4s ease forwards;
+}
+
+/* Efecto Glass (compatible) */
+.glass {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  background-color: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* Notificación temporal */
+.notification-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background-color: white;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+  animation: slideInUp 0.3s ease, fadeOut 0.3s ease 2.7s forwards;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.notification-toast-success {
+  border-left: 4px solid var(--SaaS Platform-green);
+}
+
+.notification-toast-error {
+  border-left: 4px solid #e53935;
+}
+
+.notification-toast-info {
+  border-left: 4px solid var(--SaaS Platform-blue);
+}
+
+/* Estilos base */
+body {
+  font-family: 'Nunito', sans-serif;
+  background-color: #f5f7fb;
+  color: #333;
+  transition: all 0.3s ease;
+}
+
+/* Gradientes profesionales */
+.gradient-blue-green {
+  background: linear-gradient(135deg, var(--SaaS Platform-blue), var(--SaaS Platform-green));
+  color: white;
+}
+
+.gradient-orange-pink {
+  background: linear-gradient(135deg, var(--SaaS Platform-orange), var(--SaaS Platform-pink));
+  color: white;
+}
+
+.gradient-purple-blue {
+  background: linear-gradient(135deg, var(--SaaS Platform-purple), var(--SaaS Platform-blue));
+  color: white;
+}
+
+/* Tarjetas modernas */
+.card-modern {
+  background-color: white;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  transition: all 0.3s ease;
+  overflow: hidden;
+}
+
+.card-modern:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lg);
+}
+
+.card-modern-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid #f0f0f0;
+  font-weight: 600;
+}
+
+.card-modern-body {
+  padding: 20px;
+}
+
+.card-modern-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #f0f0f0;
+  background-color: #fafafa;
+}
+
+/* Botones modernos */
+.btn-modern {
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  transition: all 0.3s ease;
+  box-shadow: var(--shadow-sm);
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-modern:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-modern:active {
+  transform: translateY(0);
+}
+
+.btn-primary {
+  background-color: var(--SaaS Platform-blue);
+  color: white;
+}
+
+.btn-success {
+  background-color: var(--SaaS Platform-green);
+  color: white;
+}
+
+.btn-danger {
+  background-color: var(--SaaS Platform-red);
+  color: white;
+}
+
+.btn-warning {
+  background-color: var(--SaaS Platform-orange);
+  color: white;
+}
+
+/* Navegación estilo Teams */
+/* (variables consolidated above) */
+.teams-nav {
+  background-color: white;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.teams-nav-item {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #555;
+  transition: all 0.2s ease;
+  border-left: 3px solid transparent;
+}
+
+.teams-nav-item:hover {
+  background-color: #f5f7fb;
+  color: var(--SaaS Platform-blue);
+}
+
+.teams-nav-item.active {
+  background-color: rgba(33, 150, 243, 0.1);
+  color: var(--SaaS Platform-blue);
+  border-left: 3px solid var(--SaaS Platform-blue);
+}
+
+.teams-nav-item i {
+  font-size: 20px;
+}
+
+/* Mensajes estilo Teams */
+.teams-message {
+  border-left: 4px solid var(--SaaS Platform-blue);
+  padding: 16px;
+  margin-bottom: 16px;
+  background-color: white;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.3s ease;
+}
+
+.teams-message:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.teams-message-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.teams-message-sender {
+  font-weight: 600;
+  color: var(--SaaS Platform-blue);
+}
+
+.teams-message-time {
+  color: #888;
+  font-size: 0.85em;
+}
+
+.teams-message-content {
+  color: #333;
+}
+
+.teams-message-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+/* Notificaciones */
+.notification-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background-color: var(--SaaS Platform-pink);
+  color: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.notification-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  padding: 12px 20px;
+  background-color: white;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 1000;
+  animation: slideInUp 0.3s ease-out;
+}
+
+@keyframes slideInUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.notification-toast.success {
+  border-left: 4px solid var(--SaaS Platform-green);
+}
+
+.notification-toast.error {
+  border-left: 4px solid var(--SaaS Platform-red);
+}
+
+.notification-toast.info {
+  border-left: 4px solid var(--SaaS Platform-blue);
+}
+
+.notification-toast.warning {
+  border-left: 4px solid var(--SaaS Platform-orange);
+}
+
+/* Avatares */
+.avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid white;
+  box-shadow: var(--shadow-sm);
+}
+
+.avatar-sm {
+  width: 32px;
+  height: 32px;
+}
+
+.avatar-md {
+  width: 48px;
+  height: 48px;
+}
+
+.avatar-lg {
+  width: 64px;
+  height: 64px;
+}
+
+.avatar-group .avatar {
+  margin-left: -10px;
+  transition: transform 0.3s ease;
+}
+
+.avatar-group .avatar:hover {
+  transform: translateY(-5px);
+  z-index: 10;
+}
+
+/* Pestañas estilo Teams */
+.teams-tabs {
+  display: flex;
+  border-bottom: 1px solid #e0e0e0;
+  margin-bottom: 20px;
+}
+
+.teams-tab {
+  padding: 12px 20px;
+  cursor: pointer;
+  position: relative;
+  font-weight: 600;
+  color: #666;
+  transition: all 0.3s ease;
+}
+
+.teams-tab.active {
+  color: var(--SaaS Platform-blue);
+}
+
+.teams-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background-color: var(--SaaS Platform-blue);
+  border-radius: 3px 3px 0 0;
+}
+
+.teams-tab:hover {
+  color: var(--SaaS Platform-blue);
+}
+
+/* Animaciones */
+.animate-fadeIn {
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-slideIn {
+  animation: slideIn 0.5s ease-in-out;
+}
+
+@keyframes slideIn {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Diseño responsivo */
+@media (max-width: 768px) {
+  .card-modern, .modern-card {
+    margin-bottom: 16px;
+  }
+
+  .teams-tabs {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .teams-nav {
+    margin-bottom: 16px;
+  }
+
+  /* Mobile: ensure sidebar becomes off-canvas by default */
+  .layout-shell { grid-template-columns: 0 1fr; }
+  aside#sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-110%); width: var(--sidebar-width); z-index: 40; }
+  aside#sidebar.mobile-open { transform: translateX(0); box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+  #sidebarOverlay { display: none; }
+  #sidebarOverlay.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 35; }
+}
+
+/* Layout: grid-based shell for pages using a sidebar */
+.layout-shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; min-height: 100vh; transition: grid-template-columns 0.25s ease; }
+.layout-shell.sidebar-collapsed { grid-template-columns: var(--sidebar-collapsed-width) 1fr; }
+
+/* Sidebar base rules */
+aside#sidebar { width: var(--sidebar-width); transition: width 0.25s ease, transform 0.25s ease, padding 0.18s ease; display:flex; flex-direction:column; height:100vh; box-sizing:border-box; overflow:hidden; }
+aside#sidebar.collapsed { width: var(--sidebar-collapsed-width) !important; }
+
+/* Bottom items remain visible at the bottom */
+.sidebar-bottom { margin-top: auto; display:flex; flex-direction:column; gap:0.5rem; padding-top:0.5rem; }
+
+/* Scrollbar styling for modern look */
+.teams-nav::-webkit-scrollbar { width: 8px; }
+.teams-nav::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); border-radius: 999px; }
+
+/* Small utilities for subtle animations */
+.fade-in { animation: fadeIn 0.25s ease both; }
+.slide-x { transition: transform 0.2s ease, opacity 0.18s ease; }

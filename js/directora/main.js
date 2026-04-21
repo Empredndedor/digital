@@ -1,0 +1,609 @@
+import { ensureRole, supabase, initOneSignal } from '../shared/supabase.js';
+import { AppState } from './state.js';
+import { Helpers } from '../shared/helpers.js';
+import { WallModule } from './wall.module.js';
+import { DashboardService } from './dashboard.service.js';
+import { UIHelpers, DirectorUI } from './ui.module.js';
+import { StudentsModule } from './students.module.js';
+import { TeachersModule } from './teachers.module.js';
+import { PaymentsModule } from './payments_clean.js';
+import { GradesModule } from './grades.module.js';
+import { AttendanceModule } from './attendance.module.js';
+import { ChatModule } from './chat.module.js';
+import { InquiriesModule } from './inquiries.module.js';
+import { AccessModule } from './access.module.js';
+import { RoomsModule } from './rooms.module.js';
+import { BadgeSystem } from '../shared/badges.js';
+import { ImageLoader } from '../shared/image-loader.js';
+import { RealtimeManager } from '../shared/realtime-manager.js';
+import { QueryCache } from '../shared/query-cache.js';
+import { Security } from '../shared/security.js';
+const debounce = (fn, delay) => {
+  let timeout;
+  return (...args) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fn(...args), delay);
+  };
+};
+
+window.App = {
+  navigation: { goTo: goToSection },
+  students: StudentsModule,
+  teachers: { ...TeachersModule, edit: (id) => TeachersModule.openModal(id) },
+  rooms: RoomsModule,
+  payments: PaymentsModule,
+  attendance: AttendanceModule,
+  grades: GradesModule,
+  ui: { ...UIHelpers, ...DirectorUI },
+  inquiries: InquiriesModule,
+  chat: {
+    ...ChatModule,
+    toggleMobileView: (show) => {
+      const container = document.getElementById('chatAppContainer');
+      if (container) container.classList.toggle('show-chat', show);
+    }
+  },
+  wall: {
+    toggleCommentSection: (pid) => WallModule.toggleCommentSection(pid),
+    sendComment: (pid) => WallModule.sendComment(pid),
+    deletePost: (pid) => WallModule.deletePost(pid),
+    toggleLike: (pid) => WallModule.toggleLike(pid),
+    openNewPostModal: () => WallModule.openNewPostModal(),
+    loadPosts: (container) => WallModule.loadPosts(container || 'muroPostsContainer')
+  }
+};
+
+window.WallModule = WallModule;
+
+window.openGlobalModal = function(html, wide = false) {
+  const container = document.getElementById('globalModalContainer');
+  if (!container) return;
+  const maxW = wide ? 'max-w-4xl' : 'max-w-2xl';
+  container.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full ${maxW} max-h-[92vh] overflow-y-auto mx-3 my-4">${html}</div>`;
+  container.style.cssText = 'display:flex;align-items:flex-start;justify-content:center;padding-top:4vh;position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(4px);z-index:var(--z-modal,100);overflow-y:auto;';
+  if (window.lucide) lucide.createIcons();
+};
+
+/**
+ * 🧭 Navegación Global
+ */
+export function goToSection(sectionId) {
+  if (!sectionId) return;
+
+  // Ocultar todas las secciones — solo con CSS class, sin Tailwind hidden
+  document.querySelectorAll('.section').forEach(sec => {
+    sec.classList.remove('active');
+  });
+
+  const target = document.getElementById(sectionId);
+  if (target) {
+    target.classList.add('active');
+    AppState.set('currentSection', sectionId);
+    
+    // 2. Carga bajo demanda por módulo
+    switch (sectionId) {
+      case 'dashboard':
+        DashboardService.getFullData(true).then(data => DirectorUI.renderDashboard(data));
+        break;
+      case 'maestros': TeachersModule.init(); break;
+      case 'estudiantes': StudentsModule.init(); break;
+      case 'aulas': RoomsModule.init(); break;
+      case 'asistencia': AttendanceModule.init(); break;
+      case 'calificaciones': GradesModule.init(); break;
+      case 'pagos': PaymentsModule.init(); break;
+      case 'comunicacion': ChatModule.init(); break;
+      case 'videoconferencia': {
+        const profile = AppState.get('profile');
+        import('../shared/videocall-ui.js').then(({ VideoCallUI }) => {
+          VideoCallUI.renderSection('videocall-directora-section', {
+            role: 'directora',
+            userName: profile?.name || 'Directora',
+            classroomId: null
+          });
+        }).catch(console.error);
+        break;
+      }
+      case 'muro':
+        WallModule.init('muroPostsContainer', { accentColor: 'orange' }, AppState);
+        break;
+      case 'accesos': AccessModule.init(); break;
+      case 'reportes': InquiriesModule.init(); break;
+      case 'configuracion':
+        loadProfile();
+        import('../shared/notify-permission.js').then(m => m.NotifyPermission.requestIfNeeded());
+        break;
+    }
+
+    // 🔴 Marcar badge como leído al entrar
+    BadgeSystem.mark(sectionId);
+  }
+
+  // 3. Actualizar Botones Nav
+  document.querySelectorAll('[data-section]').forEach(btn => {
+    if (btn.dataset.section === sectionId) {
+      btn.classList.add('bg-white/20');
+    } else {
+      btn.classList.remove('bg-white/20');
+    }
+  });
+
+  // Cerrar sidebar en móvil si está abierto
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  if (sidebar && window.innerWidth < 768) {
+    sidebar.classList.remove('mobile-visible');
+    if (overlay) { overlay.style.display = 'none'; }
+  }
+}
+
+async function loadProfile() {
+  try {
+    const profile = AppState.get('profile');
+    if (!profile) return;
+    
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+    setVal('confDirName', profile.name);
+    setVal('confDirBio', profile.bio);
+    setVal('confPhone', profile.phone);
+    setVal('confEmail', profile.email);
+
+    // Cargar horario desde school_settings
+    try {
+      const { data: settings } = await supabase.from('school_settings').select('*').eq('id', 1).single();
+      if (settings) {
+        if (settings.open_time)  { const el = document.getElementById('confOpenTime');  if (el) el.value = settings.open_time; }
+        if (settings.close_time) { const el = document.getElementById('confCloseTime'); if (el) el.value = settings.close_time; }
+        if (settings.work_days) {
+          const days = typeof settings.work_days === 'string' ? JSON.parse(settings.work_days) : settings.work_days;
+          document.querySelectorAll('.work-day-btn').forEach(btn => {
+            if (days.includes(btn.dataset.day)) {
+              btn.classList.add('bg-violet-600', 'text-white', 'border-violet-600');
+              btn.classList.remove('bg-white', 'text-slate-500', 'border-slate-200');
+            }
+          });
+        }
+        _updateSchedulePreview();
+      }
+    } catch (_) {}
+
+    // Inicializar toggle de días y preview
+    window.toggleWorkDay = (btn) => {
+      const active = btn.classList.contains('bg-violet-600');
+      if (active) {
+        btn.classList.remove('bg-violet-600', 'text-white', 'border-violet-600');
+        btn.classList.add('bg-white', 'text-slate-500', 'border-slate-200');
+      } else {
+        btn.classList.add('bg-violet-600', 'text-white', 'border-violet-600');
+        btn.classList.remove('bg-white', 'text-slate-500', 'border-slate-200');
+      }
+      _updateSchedulePreview();
+    };
+
+    document.getElementById('confOpenTime')?.addEventListener('change', _updateSchedulePreview);
+    document.getElementById('confCloseTime')?.addEventListener('change', _updateSchedulePreview);
+    
+    const nameEl = document.getElementById('sidebarName'); 
+    if(nameEl) nameEl.textContent = profile.name || 'Directora';
+    
+    // Actualizar avatares (usando los nuevos IDs únicos)
+    const sidebarAvatarImg = document.getElementById('sidebarProfileAvatar');
+    if (sidebarAvatarImg) {
+      sidebarAvatarImg.src = profile.avatar_url || 'img/mundo.jpg';
+    }
+    
+    const configAvatarImg = document.getElementById('configProfileAvatar');
+    if (configAvatarImg) {
+      configAvatarImg.src = profile.avatar_url || 'img/mundo.jpg';
+    }
+    
+  } catch (err) {
+    console.error('Error loading profile:', err);
+  }
+}
+
+/**
+ * 🚀 Inicialización Principal
+ */
+
+// Global error handler — captura errores no manejados
+window.addEventListener('unhandledrejection', (e) => {
+  // Ignorar errores de IndexedDB (OneSignal) y errores de red silenciosos
+  const msg = e.reason?.message?.toLowerCase() ?? '';
+  if (msg.includes('indexeddb') || msg.includes('network') || msg.includes('fetch')) return;
+  console.error('[Directora] Unhandled rejection:', e.reason);
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    // 1. Verificar Rol
+    const auth = await ensureRole('directora');
+    if (!auth) return;
+
+    // 2. Guardar en Estado
+    AppState.set('user', auth.user);
+    AppState.set('profile', auth.profile);
+
+    // 3. Inicializar OneSignal
+    // ✅ FIX: Solo inicializar en el dominio correcto para evitar errores de consola
+    const host = window.location.hostname;
+    const isProd = host === 'SaaS Platformkids.com' || host === 'www.SaaS Platformkids.com' || host.endsWith('.SaaS Platformkids.com') || host === 'localhost';
+    
+    if (isProd) {
+      try { initOneSignal(auth.user); } catch(e) {
+        console.warn('⚠️ OneSignal error:', e);
+      }
+    } else {
+      console.log('ℹ️ OneSignal skipping: restricted domain');
+    }
+
+    // 4. Cargar Perfil Inicial
+    loadProfile();
+
+    // 5. Iniciar Dashboard por defecto
+    goToSection('dashboard');
+
+    // 5b. Buscadores en tiempo real (Debounced)
+    const setupSearch = (id, module) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+
+      el.addEventListener('input', debounce((e) => {
+        const value = e.target.value.toLowerCase();
+        if (window.App[module] && window.App[module].filter) {
+          window.App[module].filter(value);
+        }
+      }, 300));
+    };
+
+    setupSearch('searchTeacher', 'teachers');
+    setupSearch('searchStudent', 'students');
+    setupSearch('searchGradeStudent', 'grades');
+    setupSearch('searchPaymentStudent', 'payments');
+    setupSearch('wallSearch', 'wall');
+    setupSearch('chatSearchInput', 'chat');
+
+    // 5c. Interacciones de Chat en Móvil
+    document.getElementById('chatBackBtn')?.addEventListener('click', () => {
+      window.App.chat.toggleMobileView(false);
+    });
+    document.getElementById('chatContactsList')?.addEventListener('click', (e) => {
+      if (e.target.closest('.chat-contact-item') || e.target.closest('[onclick*="chat.select"]')) {
+        window.App.chat.toggleMobileView(true);
+      }
+    });
+
+    // 5c. Badge de mensajes no leídos (directora)
+    loadUnreadMessageBadge(auth.user.id);
+
+    // Badge de posts nuevos en muro
+    loadNewPostsBadge();
+
+    // 🔴 Sistema de badges por sección
+    BadgeSystem.init(auth.user.id);
+
+    // 💳 Realtime: alertar cuando un padre sube un comprobante
+    // Se eliminó la importación de payment-service.js (404)
+    // El monitoreo de pagos se maneja ahora dentro del PaymentsModule o vía Supabase directamente si es necesario.
+
+    // 6. Configurar Logout
+    document.getElementById('btnLogout')?.addEventListener('click', async () => {
+      RealtimeManager.unsubscribeAll();
+      QueryCache.clear();
+      await supabase.auth.signOut();
+      window.location.href = 'index.html';
+    });
+
+    // 7. Mobile sidebar hamburger
+    const menuBtn = document.getElementById('menuBtn');
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+
+    const openSidebar = () => {
+      if (sidebar) sidebar.classList.add('mobile-visible');
+      if (overlay) overlay.style.display = 'block';
+    };
+    const closeSidebar = () => {
+      if (sidebar) sidebar.classList.remove('mobile-visible');
+      if (overlay) overlay.style.display = 'none';
+    };
+
+    // Remove any previous listener to avoid duplicates
+    const newMenuBtn = menuBtn?.cloneNode(true);
+    if (menuBtn && newMenuBtn) menuBtn.parentNode.replaceChild(newMenuBtn, menuBtn);
+
+    newMenuBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const sb = document.getElementById('sidebar');
+      const ov = document.getElementById('sidebarOverlay');
+      if (sb?.classList.contains('mobile-visible')) {
+        sb.classList.remove('mobile-visible');
+        if (ov) ov.style.display = 'none';
+      } else {
+        sb?.classList.add('mobile-visible');
+        if (ov) ov.style.display = 'block';
+      }
+    });
+
+    overlay?.addEventListener('click', closeSidebar);
+
+    // Cerrar sidebar al hacer click en cualquier link (móvil)
+    sidebar?.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (window.innerWidth <= 768) closeSidebar();
+      });
+    });
+
+    // 7. Configurar guardado de perfil
+    document.getElementById('btnSaveMainConfig')?.addEventListener('click', async () => {
+      // Solo actualizar columnas que existen en profiles (name, bio, phone)
+      // title y address no existen — causan 400
+      const updates = {};
+      const nameVal  = document.getElementById('confDirName')?.value?.trim();
+      const bioVal   = document.getElementById('confDirBio')?.value?.trim();
+      const phoneVal = document.getElementById('confPhone')?.value?.trim();
+      if (nameVal)  updates.name  = nameVal;
+      if (bioVal)   updates.bio   = bioVal;
+      if (phoneVal) updates.phone = phoneVal;
+
+      const { error } = await supabase.from('profiles').update(updates).eq('id', auth.user.id);
+      if (error) Helpers.toast('Error al guardar perfil: ' + error.message, 'error');
+      else {
+        // Guardar horario en school_settings
+        const openTime  = document.getElementById('confOpenTime')?.value;
+        const closeTime = document.getElementById('confCloseTime')?.value;
+        const workDays  = [...document.querySelectorAll('.work-day-btn.bg-violet-600')].map(b => b.dataset.day);
+        const scheduleUpdates = {};
+        if (openTime)  scheduleUpdates.open_time  = openTime;
+        if (closeTime) scheduleUpdates.close_time = closeTime;
+        if (workDays.length) scheduleUpdates.work_days = JSON.stringify(workDays);
+        if (Object.keys(scheduleUpdates).length) {
+          await supabase.from('school_settings').update(scheduleUpdates).eq('id', 1);
+        }
+        Helpers.toast('Configuración guardada correctamente', 'success');
+        AppState.set('profile', { ...auth.profile, ...updates });
+        loadProfile();
+      }
+    });
+
+    // 7b. Avatar upload — preview inmediato + guardar en Supabase
+    document.getElementById('configAvatarInput')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        Helpers.toast('Imagen muy grande (máx 2MB)', 'error');
+        return;
+      }
+
+      const img = document.getElementById('configProfileAvatar');
+      const sidebarImg = document.getElementById('sidebarProfileAvatar');
+
+      // Preview INMEDIATO con ObjectURL (más rápido que FileReader)
+      const objectUrl = URL.createObjectURL(file);
+      if (img) { img.src = objectUrl; img.style.opacity = '0.6'; }
+      if (sidebarImg) sidebarImg.src = objectUrl;
+      Helpers.toast('Subiendo foto...', 'info');
+
+      // Subir a Supabase Storage
+      try {
+        const ext = file.name.split('.').pop().toLowerCase();
+        const path = `avatars/${auth.user.id}_${Date.now()}.${ext}`;
+        const { error: upErr } = await supabase.storage.from('SaaS Platform-uploads').upload(path, file, { upsert: true });
+        if (upErr) throw upErr;
+
+        const { data: { publicUrl } } = supabase.storage.from('SaaS Platform-uploads').getPublicUrl(path);
+
+        const { error: dbErr } = await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', auth.user.id);
+        if (dbErr) throw dbErr;
+
+        // Actualizar estado y UI con URL real
+        const currentProfile = AppState.get('profile') || {};
+        AppState.set('profile', { ...currentProfile, avatar_url: publicUrl });
+        // Cache-buster para forzar recarga de la imagen
+        const bustedUrl = publicUrl + '?t=' + Date.now();
+        if (img) { img.src = bustedUrl; img.style.opacity = '1'; }
+        if (sidebarImg) sidebarImg.src = bustedUrl;
+        URL.revokeObjectURL(objectUrl);
+
+        Helpers.toast('Foto de perfil actualizada', 'success');
+      } catch (err) {
+        console.error('Error uploading avatar:', err);
+        if (img) img.style.opacity = '1';
+        Helpers.toast('Error al subir la foto: ' + err.message, 'error');
+      }
+    });
+
+    // 8. Quitar loader inicial
+    const loader = document.getElementById('initial-loading');
+    if (loader) {
+      loader.style.opacity = '0';
+      setTimeout(() => loader.remove(), 500);
+    }
+
+  } catch (err) {
+    console.error('Error during initialization:', err);
+    // Quitar loader incluso si hay error
+    document.getElementById('initial-loading')?.remove();
+    window.location.href = 'index.html';
+  }
+});
+
+/**
+ * 📩 Notificaciones de Mensajes No Leídos
+ */
+async function loadUnreadMessageBadge(userId) {
+  if (!userId) return;
+  try {
+    let total = 0;
+
+    // Intentar RPC primero
+    const { data, error } = await supabase.rpc('get_unread_counts');
+    if (!error && data) {
+      total = Object.values(data).reduce((a, b) => a + Number(b), 0);
+    }
+    // Si el RPC falla, simplemente mostrar 0 — no hacer fallback a tablas que pueden no existir
+
+    updateBadgeUI(total);
+  } catch (_) {
+    updateBadgeUI(0);
+  }
+}
+
+function updateBadgeUI(total) {
+  const badge = document.getElementById('unreadMessagesBadge');
+  if (badge) {
+    if (total > 0) {
+      badge.textContent = total > 99 ? '99+' : total;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  // Solo actualizar tarjeta del dashboard (no sidebar)
+  const cardBadge = document.getElementById('badge-card-comunicacion');
+  if (cardBadge) {
+    if (total > 0) {
+      cardBadge.textContent = total > 99 ? '99+' : String(total);
+      cardBadge.classList.remove('hidden');
+      cardBadge.classList.add('flex');
+    } else {
+      cardBadge.classList.add('hidden');
+      cardBadge.classList.remove('flex');
+    }
+  }
+}
+
+async function loadNewPostsBadge() {
+  try {
+    // Guardar timestamp de última visita al muro en localStorage
+    const lastVisit = localStorage.getItem('SaaS Platform_muro_last_visit') || new Date(0).toISOString();
+    const { count } = await supabase
+      .from('posts')
+      .select('id', { count: 'exact', head: true })
+      .gt('created_at', lastVisit);
+
+    const total = count || 0;
+    // Solo actualizar tarjeta del dashboard (no sidebar)
+    const cardBadge = document.getElementById('badge-card-muro');
+    if (cardBadge) {
+      if (total > 0) {
+        cardBadge.textContent = total > 99 ? '99+' : String(total);
+        cardBadge.classList.remove('hidden');
+        cardBadge.classList.add('flex');
+      } else {
+        cardBadge.classList.add('hidden');
+        cardBadge.classList.remove('flex');
+      }
+    }
+
+    // Limpiar badge al entrar a muro
+    document.querySelector('[data-section="muro"]')?.addEventListener('click', () => {
+      localStorage.setItem('SaaS Platform_muro_last_visit', new Date().toISOString());
+      if (cardBadge) { cardBadge.classList.add('hidden'); cardBadge.classList.remove('flex'); }
+    }, { once: false });
+
+  } catch (_) {}
+}
+
+// ── Sección de Accesos (QR + Asistencia en vivo) ─────────────────────────────
+function _initAccesosSection() {
+  const container = document.getElementById('accesos-content');
+  if (!container) return;
+
+  // Cargar librería QR si no está
+  const loadQR = () => new Promise(resolve => {
+    if (window.QRCode) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = resolve;
+    document.head.appendChild(s);
+  });
+
+  // Cargar estudiantes y generar QRs
+  const loadStudentsQR = async () => {
+    container.innerHTML = '<div class="flex justify-center py-12"><div class="animate-spin w-8 h-8 border-2 border-orange-500 rounded-full border-t-transparent"></div></div>';
+    await loadQR();
+
+    const { data: students } = await supabase
+      .from('students')
+      .select('id, name, matricula, classrooms:classroom_id(name)')
+      .eq('is_active', true)
+      .not('matricula', 'is', null)
+      .order('name');
+
+    if (!students?.length) {
+      container.innerHTML = '<div class="text-center py-12 text-slate-400"><p class="font-bold">No hay estudiantes con matrícula asignada.</p><p class="text-xs mt-1">Asigna matrículas desde la sección Estudiantes.</p></div>';
+      return;
+    }
+
+    container.innerHTML = students.map(s => `
+      <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 flex flex-col items-center gap-3 hover:shadow-md transition-all">
+        <div id="qr-${s.id}" class="bg-white p-2 rounded-xl border border-slate-100"></div>
+        <div class="text-center">
+          <p class="font-black text-slate-800 text-sm">${s.name}</p>
+          <p class="text-[10px] font-bold text-orange-600 uppercase tracking-widest">${s.matricula}</p>
+          <p class="text-[10px] text-slate-400">${s.classrooms?.name || 'Sin aula'}</p>
+        </div>
+        <button onclick="window._printStudentQR('${s.id}','${s.name}','${s.matricula}')"
+          class="w-full py-2 bg-slate-800 text-white rounded-xl font-black text-[9px] uppercase tracking-widest hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-3 h-3"></i> Imprimir
+        </button>
+      </div>`).join('');
+
+    // Generar QRs
+    students.forEach(s => {
+      const el = document.getElementById(`qr-${s.id}`);
+      if (!el) return;
+      new window.QRCode(el, {
+        text: JSON.stringify({ matricula: s.matricula, name: s.name, type: 'SaaS Platform-access', v: 1 }),
+        width: 120, height: 120,
+        colorDark: '#1e293b', colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel.H
+      });
+    });
+
+    if (window.lucide) lucide.createIcons();
+  };
+
+  // Función global para imprimir QR individual
+  window._printStudentQR = (id, name, matricula) => {
+    const el = document.getElementById(`qr-${id}`);
+    const img = el?.querySelector('img')?.src || el?.querySelector('canvas')?.toDataURL();
+    if (!img) return;
+    const win = window.open('', '_blank');
+    win.document.write(`<!DOCTYPE html><html><head><title>QR ${matricula}</title>
+      <style>body{font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}
+      .card{border:2px solid #e2e8f0;border-radius:16px;padding:20px;text-align:center;max-width:240px;}
+      .logo{font-size:11px;font-weight:900;color:#f97316;text-transform:uppercase;letter-spacing:2px;margin-bottom:10px;}
+      img{width:160px;height:160px;}.name{font-size:14px;font-weight:900;color:#1e293b;margin-top:10px;}
+      .mat{font-size:10px;color:#64748b;font-weight:700;margin-top:3px;}.hint{font-size:8px;color:#94a3b8;margin-top:6px;}</style>
+    </head><body><div class="card">
+      <div class="logo">🎓 SaaS Platform</div>
+      <img src="${img}">
+      <div class="name">${name}</div>
+      <div class="mat">${matricula}</div>
+      <div class="hint">Escanea para registrar entrada/salida</div>
+    </div><script>window.onload=()=>window.print()<\/script></body></html>`);
+    win.document.close();
+  };
+
+  loadStudentsQR();
+}
+
+// ── Preview dinámico del horario ──────────────────────────────────────────────
+function _updateSchedulePreview() {
+  const preview = document.getElementById('schedulePreview');
+  if (!preview) return;
+
+  const days = [...document.querySelectorAll('.work-day-btn.bg-violet-600')].map(b => b.dataset.day);
+  const open  = document.getElementById('confOpenTime')?.value  || '';
+  const close = document.getElementById('confCloseTime')?.value || '';
+
+  if (!days.length && !open) { preview.classList.add('hidden'); return; }
+
+  const daysText = days.length ? days.join(' · ') : 'Sin días seleccionados';
+  const timeText = open && close ? `${open} – ${close}` : '';
+
+  preview.classList.remove('hidden');
+  preview.innerHTML = `<span class="text-violet-600">📅 ${daysText}</span>${timeText ? `<span class="mx-2 text-violet-300">|</span><span class="text-violet-800">🕐 ${timeText}</span>` : ''}`;
+}
